@@ -10,3 +10,7 @@ export interface userData {
   provider: Provider.GOOGLE | Provider.LOCAL;
   role: Role.ADMIN | Role.MODERATOR | Role.SUPER_ADMIN | Role.USER;
 }
+
+export interface userDataToken {
+  token: string;
+}
