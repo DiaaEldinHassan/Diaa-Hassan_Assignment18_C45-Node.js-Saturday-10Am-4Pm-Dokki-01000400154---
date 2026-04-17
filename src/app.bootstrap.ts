@@ -3,6 +3,7 @@ import express from "express";
 import type { Express } from "express";
 import cors from "cors";
 import { rateLimit, type RateLimitRequestHandler } from "express-rate-limit";
+import helmet from "helmet";
 import { globalErrorHandler } from "./middleware";
 import { env } from "./config/env.config";
 import { auth, users } from "./modules/";
@@ -29,14 +30,20 @@ export async function bootstrap(): Promise<void> {
       credentials: true,
     }),
   );
+  // URL-encoded Parser
+  app.use(express.urlencoded({ extended: true }));
   // Rate-Limiter
   const rateLimiter: RateLimitRequestHandler = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 100,
+    limit: 5,
     standardHeaders: "draft-8",
     legacyHeaders: false,
-    ipv6Subnet: 56, //
+    ipv6Subnet: 56, 
+    message:"Too Many Tries, Please Try Again After 15 Minutes",
   });
+  // Helmet
+  app.use(helmet());
+  // Rate Limiter
   app.use(rateLimiter);
   // Routing
   app.use("/auth", auth);

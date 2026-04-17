@@ -5,17 +5,19 @@ export const validate =
   (schema: ZodType) =>
   async (req: Request, res: Response, next: NextFunction): Promise<any> => {
     try {
-      await schema.parseAsync(req.body);
+      await schema.parseAsync({
+        ...req.body,
+        file: req.file, 
+      });
+      
       next();
     } catch (error: any) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          message: error?.errors
-            ? error.errors.map((err: any) => err.message).join(", ")
-            : error.message,
-          statusCode: 400,
-        });
+      return res.status(400).json({
+        success: false,
+        message: error?.errors
+          ? error.errors.map((err: any) => err.message).join(", ")
+          : error.message,
+        statusCode: 400,
+      });
     }
   };
