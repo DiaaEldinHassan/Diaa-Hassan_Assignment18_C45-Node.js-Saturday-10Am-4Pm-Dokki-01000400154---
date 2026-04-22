@@ -46,18 +46,38 @@ router.patch(
 );
 
 router.post(
-  "/profile-picture",
-  authMiddleware([Role.USER, Role.ADMIN, Role.MODERATOR, Role.SUPER_ADMIN]),
+  "/profile-pic",
+  authMiddleware([Role.USER, Role.MODERATOR, Role.ADMIN, Role.SUPER_ADMIN]),
   upload.single("ProfilePic"),
   validate(profilePicSchema),
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const userId = (req as any).user.userId;
-      const file = req.file;
-      const userAct = await usersService.uploadProfilePic(userId, file);
+      const fileBuffer = req.file?.buffer;
+      const uploadResult = await usersService.prepareProfilePicUpload(
+        userId,
+        fileBuffer,
+      );
+      res
+        .status(200)
+        .json({ message: "Profile picture updated", url: uploadResult });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+
+router.post(
+  "/video-upload",
+  authMiddleware([Role.USER, Role.ADMIN, Role.MODERATOR, Role.SUPER_ADMIN]),
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const userId = (req as any).user.userId;
+      const ticket = await usersService.prepareVideoUpload(userId);
       res.status(200).json({
-        message: "Profile picture updated successfully",
-        user: userAct,
+        status: "success",
+        data: ticket,
       });
     } catch (error) {
       next(error);

@@ -3,6 +3,8 @@ import { User } from "../../DB/models/users.model";
 import { redisService } from "../../common/services/redis.service";
 import { v2 as cloudinary } from "cloudinary";
 import { uniqueNameGenerator } from "../../common";
+import { cloudinaryService } from "../../common/services/cloudinary.service";
+import { Readable } from "node:stream";
 
 class UsersService {
   async getUserData(userId: string) {
@@ -70,51 +72,73 @@ class UsersService {
     }
   }
 
-  async uploadProfilePic(userid: ObjectId, file: any): Promise<string> {
-    const searchResult = await this.getFilesCount(userid);
-    if (searchResult.total_count >= 5) {
-      const oldestFile = searchResult.resources[0];
-      await cloudinary.uploader.destroy(oldestFile.public_id);
+  async prepareVideoUpload(userid: ObjectId): Promise<any> {
+    try {
+      const searchResult = await this.getFilesCount(userid);
+      if (searchResult.total_count >= 4) {
+        const oldestFile = searchResult.resources[0];
+        await cloudinary.uploader.destroy(oldestFile.public_id);
+      }
+
+      const signatureData = await cloudinaryService.getUploadSignature(
+        userid.toString(),
+      );
+
+      return signatureData;
+    } catch (error) {
+      console.error("Preparation failed:", error);
+      throw new Error("Failed to prepare upload environment");
     }
-    return new Promise((resolve, reject) => {
-      const userFolder = `profile_pics/${userid.toString()}`;
-      const uniqueFilename = uniqueNameGenerator(userid);
-      const stream = cloudinary.uploader.upload_stream(
+  }
+async getFilesCount(userId: ObjectId): Promise<any> {
+  try {
+
+    const userFolder = `profile_pics/${userId.toString()}`;
+    
+    const result = await cloudinary.search
+      .expression(`folder:${userFolder}`) 
+      .sort_by("created_at", "asc") 
+      .execute();
+      
+    return result;
+  } catch (error) {
+    console.error("Get files count failed:", error);
+    throw new Error("Get Files Count Error");
+  }
+}
+
+  async prepareProfilePicUpload(
+    userId: ObjectId,
+    fileBuffer: any,
+  ): Promise<string> {
+    return new Promise(async (resolve, reject) => {
+      const count = await this.getFilesCount(userId);
+      console.log(count.total_count)
+      if (count.total_count >= 4) {
+        const oldestFile = count.resources[0];
+        await cloudinary.uploader.destroy(oldestFile.public_id);
+      }
+      const uploadStream = cloudinary.uploader.upload_stream(
         {
-          folder: userFolder,
-          public_id: uniqueFilename,
-          resource_type: "image",
+          folder: `profile_pics/${userId.toString()}`,
+          public_id: uniqueNameGenerator(userId),
+          resource_type: "auto",
         },
         (error, result) => {
           if (error) {
             console.error("Cloudinary upload error:", error);
-            return reject(new Error("Failed to upload image to Cloudinary"));
+            return reject(new Error("Cloudinary upload failed"));
           }
-
-          if (result) {
-            resolve(result.secure_url);
-          } else {
-            reject(new Error("No result from Cloudinary upload"));
-          }
+          resolve(result!.secure_url);
         },
       );
-      stream.end(file.buffer);
+
+      const readable = new Readable();
+      readable._read = () => {};
+      readable.push(fileBuffer);
+      readable.push(null);
+      readable.pipe(uploadStream);
     });
-  }
-  async getFilesCount(userId: ObjectId): Promise<any> {
-    try {
-      const userFolder = `profile_pics/${userId.toString()}`;
-      const result = await cloudinary.search
-        .expression(`folder:${userFolder}/*`)
-        .sort_by("created_at", "asc")
-        .execute();
-      return result;
-    } catch (error) {
-      console.error("Get files count failed:", error);
-      throw new Error(
-        error instanceof Error ? error.message : "Get Files Count Error",
-      );
-    }
   }
 }
 
